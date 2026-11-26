@@ -3,7 +3,8 @@ import { morphSection } from '@theme/section-renderer';
 
 /**
  * Cart fulfillment: Доставка / Вземане от място, each with its own −10% code
- * (delivery: data-delivery-discount-code, pickup: data-discount-code; never both),
+ * (delivery: data-delivery-discount-code, pickup: data-discount-code; never both;
+ * either may be empty, and data-strip-discount-codes lists codes to take off),
  * delivery address capture (OpenStreetMap lookup, no API key), checkout
  * gating + prefill.
  *
@@ -49,9 +50,15 @@ function getState() {
     phone: el.dataset.phone || '',
     // Unix seconds until which delivery is paused (0 = not paused).
     pausedUntil: Number(el.dataset.deliveryPausedUntil || 0) * 1000,
-    // One discount code per method; an empty delivery code switches that half off.
-    pickupCode: el.dataset.discountCode || 'PICKUP10',
+    // One discount code per method; an empty code switches that half off (the
+    // pickup one is empty during campaigns such as Black Friday).
+    pickupCode: el.dataset.discountCode ?? 'PICKUP10',
     deliveryCode: el.dataset.deliveryDiscountCode || '',
+    // Codes of ours that must come OFF any cart still carrying them.
+    stripCodes: (el.dataset.stripDiscountCodes || '')
+      .split(',')
+      .map((code) => code.trim())
+      .filter(Boolean),
     storefrontToken: el.dataset.storefrontToken || '',
   };
 }
@@ -279,10 +286,15 @@ function codesForMode(state, mode) {
   };
 }
 
+/** True for a code that is switched off for now and must not stay on the cart. */
+const isStripped = (state, code) => state.stripCodes.some((strip) => sameCode(strip, code));
+
 /** The customer's other codes (never one of ours), plus the one `mode` wants. */
 function discountListFor(state, mode, { includeWanted = true } = {}) {
   const { wanted, unwanted } = codesForMode(state, mode);
-  const codes = existingDiscountCodes().filter((code) => !sameCode(code, wanted) && !sameCode(code, unwanted));
+  const codes = existingDiscountCodes().filter(
+    (code) => !sameCode(code, wanted) && !sameCode(code, unwanted) && !isStripped(state, code)
+  );
   if (wanted && includeWanted) codes.push(wanted);
   return codes;
 }
@@ -306,7 +318,9 @@ async function reconcileDiscounts() {
   if (!state || busy) return;
   const { wanted, unwanted } = codesForMode(state, state.mode);
   const pills = existingDiscountCodes();
-  const hasUnwanted = Boolean(unwanted) && pills.some((code) => sameCode(code, unwanted));
+  const hasUnwanted =
+    (Boolean(unwanted) && pills.some((code) => sameCode(code, unwanted))) ||
+    pills.some((code) => isStripped(state, code));
   const wantedMissing = Boolean(wanted) && !pills.some((code) => sameCode(code, wanted));
   const addWanted = wantedMissing && !declinedCodes.has(wanted.toUpperCase());
   if (!hasUnwanted && !addWanted) return;
@@ -363,7 +377,9 @@ async function setMode(mode) {
         state.sectionId
       );
       const entry = noteDiscountResult(data, state.pickupCode);
-      if (!entry) {
+      if (!state.pickupCode) {
+        // No pickup code right now (Black Friday): nothing to confirm.
+      } else if (!entry) {
         showError('Отстъпката не се приложи — опитайте отново.');
       } else if (!entry.applicable) {
         // Code accepted but nothing in the cart qualifies (e.g. combo-only cart:

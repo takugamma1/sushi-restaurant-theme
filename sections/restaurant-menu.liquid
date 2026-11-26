@@ -3,6 +3,19 @@
   if template.suffix == 'menu' or request.path contains '/pages/menu'
     assign is_menu_page = true
   endif
+
+  # Black Friday (snippets/black-friday is the switch): while it runs, every
+  # price is shown crossed out with the reduced price next to it. Display only —
+  # the reduction itself is the automatic discount in Admin → Discounts.
+  capture bf_state
+    render 'black-friday'
+  endcapture
+  assign bf = bf_state | strip | split: '|'
+  assign bf_percent = 0
+  if bf[4] == '1'
+    assign bf_percent = bf[0] | plus: 0
+  endif
+  assign bf_keep = 100 | minus: bf_percent
 -%}
 
 <restaurant-menu-component
@@ -102,14 +115,23 @@
 
             {%- comment -%} Product items {%- endcomment -%}
             {%- for product in collection.products limit: block.settings.max_products -%}
+              {%- liquid
+                assign item_price = product.price
+                assign bf_item = false
+                if bf_percent > 0 and product.price > 0
+                  assign bf_item = true
+                  assign item_price = product.price | times: bf_keep | divided_by: 100.0 | round
+                endif
+              -%}
               <div
                 class="rm-item{% if product.compare_at_price > product.price %} rm-item--sale{% endif %}"
                 data-product-modal-trigger
                 data-variant-id="{{ product.selected_or_first_available_variant.id }}"
                 data-product-title="{{ product.title | escape }}"
                 data-product-desc="{{ product.description | strip_html | truncate: 150 | escape }}"
-                data-product-price="{{ product.price }}"
-                data-product-price-formatted="{{ product.price | money }}"
+                data-product-price="{{ item_price }}"
+                data-product-price-formatted="{{ item_price | money }}"
+                {% if bf_item %}data-product-price-old-formatted="{{ product.price | money }}"{% endif %}
                 data-product-image="{% if product.featured_image != blank %}{{ product.featured_image | image_url: width: 1200 }}{% endif %}"
               >
                 <div class="rm-item__thumb">
@@ -142,10 +164,15 @@
                 </div>
 
                 <div class="rm-item__price-col">
-                  {%- if product.compare_at_price > product.price -%}
-                    <span class="rm-item__price--old">{{ product.compare_at_price | money }}</span>
+                  {%- if bf_item -%}
+                    <span class="rm-item__price--old">{{ product.price | money }}</span>
+                    <span class="rm-item__price rm-item__price--bf">{{ item_price | money }}</span>
+                  {%- else -%}
+                    {%- if product.compare_at_price > product.price -%}
+                      <span class="rm-item__price--old">{{ product.compare_at_price | money }}</span>
+                    {%- endif -%}
+                    <span class="rm-item__price">{{ product.price | money }}</span>
                   {%- endif -%}
-                  <span class="rm-item__price">{{ product.price | money }}</span>
                   {%- if product.compare_at_price > product.price -%}
                     <span class="rm-item__badge">{{ block.settings.sale_badge_text | default: 'Най-продаван' }}</span>
                   {%- endif -%}
@@ -281,6 +308,7 @@
         description: this.dataset.productDesc,
         price: this.dataset.productPrice,
         priceFormatted: this.dataset.productPriceFormatted,
+        priceOldFormatted: this.dataset.productPriceOldFormatted,
         image: this.dataset.productImage
       };
 
@@ -663,6 +691,11 @@
     font-size: calc(var(--rm-price-size, 14px) - 2px);
     text-decoration: line-through;
     color: rgba(255,255,255,0.4);
+  }
+
+  /* Black Friday: the reduced price in the brand accent */
+  .rm-item__price--bf {
+    color: var(--restaurant-accent, #F98760);
   }
 
   .rm-item__badge {

@@ -16,6 +16,18 @@
 
   assign menu_page_url = menu_page_url | default: '/pages/menu'
   assign addons_title = addons_title | default: 'Добави към поръчката'
+
+  # Black Friday (snippets/black-friday is the switch): add-on prices are shown
+  # reduced, like the menu rows, so the total matches what the cart charges.
+  capture bf_state
+    render 'black-friday'
+  endcapture
+  assign bf = bf_state | strip | split: '|'
+  assign bf_percent = 0
+  if bf[4] == '1'
+    assign bf_percent = bf[0] | plus: 0
+  endif
+  assign bf_keep = 100 | minus: bf_percent
 -%}
 
 <div class="rm-modal" id="rm-product-modal" aria-hidden="true">
@@ -79,12 +91,18 @@
                   <div class="rm-modal__carousel" id="rm-modal-carousel">
                     <div class="rm-modal__carousel-track" id="rm-modal-carousel-track">
                       {%- for product in addons_collection.products limit: 20 -%}
+                        {%- liquid
+                          assign addon_price = product.price
+                          if bf_percent > 0
+                            assign addon_price = product.price | times: bf_keep | divided_by: 100.0 | round
+                          endif
+                        -%}
                         <label class="rm-modal__addon-card">
                           <input
                             type="checkbox"
                             name="addon[]"
                             value="{{ product.selected_or_first_available_variant.id }}"
-                            data-price="{{ product.price }}"
+                            data-price="{{ addon_price }}"
                             data-title="{{ product.title | escape }}"
                           >
                           <span class="rm-modal__addon-card-inner">
@@ -101,7 +119,7 @@
                             </span>
                             <span class="rm-modal__addon-details">
                               <span class="rm-modal__addon-name">{{ product.title }}</span>
-                              <span class="rm-modal__addon-price">+{{ product.price | money }}</span>
+                              <span class="rm-modal__addon-price">+{{ addon_price | money }}</span>
                             </span>
                             <span class="rm-modal__addon-check">
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
@@ -385,7 +403,16 @@ class RestaurantProductModal {
     }
     if (titleEl) titleEl.textContent = productData.title || '';
     if (descEl) descEl.textContent = productData.description || '';
-    if (priceEl) priceEl.textContent = productData.priceFormatted || '';
+    if (priceEl) {
+      priceEl.textContent = productData.priceFormatted || '';
+      // Black Friday: the regular price, crossed out, before the reduced one.
+      if (productData.priceOldFormatted) {
+        const oldEl = document.createElement('s');
+        oldEl.className = 'rm-modal__price-old';
+        oldEl.textContent = productData.priceOldFormatted;
+        priceEl.prepend(oldEl);
+      }
+    }
 
     // Reset checkboxes and note
     this.modal.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
@@ -743,6 +770,12 @@ document.addEventListener('DOMContentLoaded', () => {
   color: var(--restaurant-accent, #F98760);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.rm-modal__price-old {
+  margin-right: 0.5rem;
+  font-size: 0.7em;
+  color: rgba(255,255,255,0.45);
 }
 
 .rm-modal__product-desc {

@@ -1,0 +1,157 @@
+{%- doc -%}
+  Black Friday strip above the header, on every page. Black with the mango
+  accent, links to the menu. Dates and percent come from snippets/black-friday
+  (the single campaign switch); the strip is not rendered once the campaign is
+  over, and the small inline script keeps it exact against the visitor's clock
+  when a cached page is served around the start or the end.
+{%- enddoc -%}
+
+{%- liquid
+  capture bf_state
+    render 'black-friday'
+  endcapture
+  assign bf = bf_state | strip | split: '|'
+-%}
+
+{%- if bf.size == 5 -%}
+  {%- liquid
+    assign bf_percent = bf[0]
+    assign bf_menu_url = routes.root_url | append: '/pages/menu' | replace: '//', '/'
+
+    case request.locale.iso_code
+      when 'en'
+        assign bf_offer = 'off the entire menu'
+        assign bf_meta = 'Until ' | append: bf[3] | append: ' · applied automatically in the cart · delivery fee not included'
+        assign bf_meta_short = 'Until ' | append: bf[3] | append: ' · delivery fee not included'
+        assign bf_cta = 'Order now'
+      when 'ru'
+        assign bf_offer = 'на всё меню'
+        assign bf_meta = 'До ' | append: bf[3] | append: ' · скидка применяется автоматически в корзине · не распространяется на доставку'
+        assign bf_meta_short = 'До ' | append: bf[3] | append: ' · без стоимости доставки'
+        assign bf_cta = 'Заказать'
+      else
+        assign bf_offer = 'на цялото меню'
+        assign bf_meta = 'До ' | append: bf[3] | append: ' · отстъпката се прилага автоматично в количката · не важи за доставката'
+        assign bf_meta_short = 'До ' | append: bf[3] | append: ' · не важи за доставката'
+        assign bf_cta = 'Поръчай'
+    endcase
+  -%}
+
+  <a
+    class="bf-banner"
+    href="{{ bf_menu_url }}"
+    data-bf-banner
+    data-bf-start="{{ bf[1] }}"
+    data-bf-end="{{ bf[2] }}"
+    {% if bf[4] != '1' %}hidden{% endif %}
+  >
+    <span class="bf-banner__tag">Black Friday</span>
+    <span class="bf-banner__offer"><strong>−{{ bf_percent }}%</strong> {{ bf_offer }}</span>
+    <span class="bf-banner__meta bf-banner__meta--long">{{ bf_meta }}</span>
+    <span class="bf-banner__meta bf-banner__meta--short">{{ bf_meta_short }}</span>
+    <span class="bf-banner__cta">
+      {{- bf_cta -}}
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </span>
+  </a>
+
+  <script>
+    (function () {
+      var el = document.querySelector('[data-bf-banner]');
+      if (!el) return;
+      var now = Date.now() / 1000;
+      el.hidden = !(now >= Number(el.dataset.bfStart) && now <= Number(el.dataset.bfEnd));
+    })();
+  </script>
+{%- endif -%}
+
+{% stylesheet %}
+  .bf-banner {
+    --bf-accent: var(--restaurant-accent, #f98760);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem 1.1rem;
+    padding: 0.6rem 1rem;
+    background: #000;
+    background-image: linear-gradient(90deg, rgb(249 135 96 / 0.16), transparent 22%, transparent 78%, rgb(249 135 96 / 0.16));
+    border-bottom: 1px solid rgb(249 135 96 / 0.6);
+    color: #fff;
+    font-family: var(--font-body--family);
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .bf-banner[hidden] { display: none; }
+
+  .bf-banner__tag {
+    padding: 0.28rem 0.6rem;
+    border-radius: 2px;
+    background: var(--bf-accent);
+    color: #000;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .bf-banner__offer {
+    font-family: var(--font-heading--family);
+    font-size: 1.3rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .bf-banner__offer strong {
+    color: var(--bf-accent);
+    font-weight: 700;
+  }
+
+  .bf-banner__meta {
+    color: rgb(255 255 255 / 0.62);
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+  }
+
+  .bf-banner__meta--short { display: none; }
+
+  .bf-banner__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-bottom: 1px;
+    border-bottom: 1px solid currentColor;
+    color: var(--bf-accent);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .bf-banner__cta svg { transition: transform 0.2s ease; }
+
+  @media (hover: hover) {
+    .bf-banner:hover .bf-banner__cta svg { transform: translateX(3px); }
+  }
+
+  @media screen and (max-width: 989px) {
+    .bf-banner__meta--long { display: none; }
+    .bf-banner__meta--short { display: inline; }
+  }
+
+  @media screen and (max-width: 749px) {
+    .bf-banner { gap: 0.3rem 0.7rem; padding: 0.5rem 0.75rem; }
+    .bf-banner__offer { font-size: 1.1rem; }
+    .bf-banner__meta--short { flex-basis: 100%; order: 3; font-size: 0.68rem; }
+    .bf-banner__cta { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bf-banner__cta svg { transition: none; }
+  }
+{% endstylesheet %}

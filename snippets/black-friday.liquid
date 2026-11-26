@@ -1,0 +1,46 @@
+{%- doc -%}
+  Black Friday campaign switch — the ONE place that says when the campaign runs
+  and how much it takes off. Everything else asks this snippet:
+
+  - snippets/black-friday-banner.liquid  (the strip above the header)
+  - sections/restaurant-menu.liquid      (old price crossed out, new price shown)
+  - snippets/restaurant-product-modal.liquid (same for the add-ons)
+  - snippets/cart-fulfillment.liquid     (pickup −10% / PICKUP10 switched off)
+
+  The discount itself is NOT applied by the theme. It is an automatic discount
+  in Admin → Discounts ("Black Friday −20%", % off the order, shipping not
+  included) and must have the SAME start, end and percent as the three values
+  below — otherwise the menu shows prices the checkout does not charge.
+
+  Times are Bulgarian winter time (+0200). When the end passes, everything goes
+  back to normal by itself (pickup −10% included); nothing has to be removed.
+  To switch the campaign off early, set bf_percent to 0.
+
+  Prints "percent|start|end|end label|running" (start/end as Unix seconds,
+  running = 1 or 0) while the campaign is upcoming or running, and nothing once
+  it is over. Read it with:
+
+    capture bf_state
+      render 'black-friday'
+    endcapture
+    assign bf = bf_state | strip | split: '|'
+{%- enddoc -%}
+
+{%- liquid
+  assign bf_percent = 20
+  assign bf_start = '2026-11-27 00:00:00 +0200'
+  assign bf_end = '2026-11-29 23:59:59 +0200'
+
+  assign bf_now_ts = 'now' | date: '%s' | plus: 0
+  assign bf_start_ts = bf_start | date: '%s' | plus: 0
+  assign bf_end_ts = bf_end | date: '%s' | plus: 0
+
+  if bf_percent > 0 and bf_now_ts <= bf_end_ts
+    assign bf_running = 0
+    if bf_now_ts >= bf_start_ts
+      assign bf_running = 1
+    endif
+    assign bf_end_label = bf_end | date: '%d.%m'
+    echo bf_percent | append: '|' | append: bf_start_ts | append: '|' | append: bf_end_ts | append: '|' | append: bf_end_label | append: '|' | append: bf_running
+  endif
+-%}

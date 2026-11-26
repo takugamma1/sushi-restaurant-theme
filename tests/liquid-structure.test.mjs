@@ -179,3 +179,40 @@ test('cake promo popup: menu page only, × + add to cart, once per session, same
   }
 });
 
+test('Black Friday: one switch drives the banner, the menu prices and the pickup code', () => {
+  const state = read('snippets/black-friday.liquid');
+  for (const name of ['bf_percent', 'bf_start', 'bf_end']) {
+    assert.match(state, new RegExp(`assign ${name} = `), `the switch defines ${name}`);
+  }
+  // Explicit UTC offset, so the start and the end do not depend on how the server reads a bare time.
+  assert.match(state, /assign bf_start = '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \+0[23]00'/);
+  assert.match(state, /assign bf_end = '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \+0[23]00'/);
+
+  // Nobody else hardcodes dates or the percent: they all ask the switch.
+  const consumers = [
+    'snippets/black-friday-banner.liquid',
+    'sections/restaurant-menu.liquid',
+    'snippets/restaurant-product-modal.liquid',
+    'snippets/cart-fulfillment.liquid',
+  ];
+  for (const file of consumers) {
+    assert.ok(read(file).includes("render 'black-friday'"), `${file} reads the switch`);
+  }
+
+  // Static render from the layout, above the header, so an admin edit cannot drop it.
+  const layout = read('layout/theme.liquid');
+  assert.ok(layout.includes("{% render 'black-friday-banner' %}"));
+  assert.ok(layout.indexOf("render 'black-friday-banner'") < layout.indexOf('id="header-group"'), 'banner sits above the header');
+
+  const banner = read('snippets/black-friday-banner.liquid');
+  for (const text of ['на цялото меню', 'off the entire menu', 'на всё меню', 'не важи за доставката']) {
+    assert.ok(banner.includes(text), `banner text present: ${text}`);
+  }
+
+  // Pickup: the code and the −10% badge are conditional, PICKUP10 is stripped while the campaign runs.
+  const fulfillment = read('snippets/cart-fulfillment.liquid');
+  assert.ok(fulfillment.includes('data-discount-code="{{ pickup_code }}"'));
+  assert.ok(fulfillment.includes('data-strip-discount-codes="{{ strip_codes }}"'));
+  assert.ok(fulfillment.includes("assign strip_codes = 'PICKUP10'"));
+  assert.match(fulfillment, /if bf_percent == 0 -%}\s*<span class="cart-fulfillment__badge">−10%<\/span>/);
+});

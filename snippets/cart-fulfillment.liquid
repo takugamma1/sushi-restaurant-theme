@@ -7,6 +7,11 @@
     (empty = no delivery code; the October 2026 MANGO10 campaign is over). Both
     must exist in Admin → Discounts. The JS swaps them when the method changes
     and keeps them in step after every cart change.
+  - Black Friday (snippets/black-friday is the switch): while it runs, pickup
+    has NO extra −10% — data-discount-code is empty, PICKUP10 is listed in
+    data-strip-discount-codes so the JS takes it off carts that still carry it,
+    and the −10% badge and note are replaced by the Black Friday line. The −20%
+    is an automatic discount in Admin → Discounts; the theme does not apply it.
   - Delivery: requires an address entered in the address dialog (street picked from
     OpenStreetMap suggestions or filled from the customer's current location, plus
     number / entrance / floor / apartment); saves address + postcode + coordinates
@@ -17,6 +22,30 @@
 
 {%- liquid
   assign mode = cart.attributes['Получаване'] | default: 'Доставка'
+
+  # Black Friday: pickup −10% is off while the campaign runs (see the doc above).
+  capture bf_state
+    render 'black-friday'
+  endcapture
+  assign bf = bf_state | strip | split: '|'
+  assign bf_percent = 0
+  if bf[4] == '1'
+    assign bf_percent = bf[0] | plus: 0
+  endif
+  assign pickup_code = 'PICKUP10'
+  assign strip_codes = ''
+  if bf_percent > 0
+    assign pickup_code = ''
+    assign strip_codes = 'PICKUP10'
+    case request.locale.iso_code
+      when 'en'
+        assign bf_line = 'off the entire menu — applied automatically. Delivery fee not included.'
+      when 'ru'
+        assign bf_line = 'на всё меню — применяется автоматически. Не распространяется на доставку.'
+      else
+        assign bf_line = 'на цялото меню — прилага се автоматично. Не важи за доставката.'
+    endcase
+  endif
   assign saved_address = cart.attributes['Адрес за доставка']
   assign saved_zip = cart.attributes['Пощенски код']
 
@@ -110,10 +139,18 @@
     data-box-required="{{ boxes_required }}"
     data-box-in-cart="{{ box_in_cart }}"
   {%- endif -%}
-  data-discount-code="PICKUP10"
+  data-discount-code="{{ pickup_code }}"
   data-delivery-discount-code=""
+  data-strip-discount-codes="{{ strip_codes }}"
   data-storefront-token="{{ settings.cf_storefront_token | default: 'e15f5d390489194a77a140ea964309f2' }}"
 >
+  {%- if bf_percent > 0 -%}
+    <p class="cart-fulfillment__bf">
+      <span class="cart-fulfillment__bf-tag">Black Friday</span>
+      <span><strong>−{{ bf_percent }}%</strong> {{ bf_line }}</span>
+    </p>
+  {%- endif -%}
+
   <p class="cart-fulfillment__label">НАЧИН НА ПОЛУЧАВАНЕ</p>
 
   <div class="cart-fulfillment__toggle" role="radiogroup" aria-label="Начин на получаване">
@@ -139,12 +176,18 @@
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg>
       <span>Вземане от място</span>
-      <span class="cart-fulfillment__badge">−10%</span>
+      {%- if bf_percent == 0 -%}
+        <span class="cart-fulfillment__badge">−10%</span>
+      {%- endif -%}
     </button>
   </div>
 
   <div class="cart-fulfillment__body" data-cf-body>
-    {%- if mode == 'Вземане от място' -%}
+    {%- if mode == 'Вземане от място' and bf_percent > 0 -%}
+      <p class="cart-fulfillment__note cart-fulfillment__note--ok">
+        ✓ Ще приготвим поръчката за вземане от ресторанта.
+      </p>
+    {%- elsif mode == 'Вземане от място' -%}
       <p class="cart-fulfillment__note cart-fulfillment__note--ok">
         ✓ Отстъпка −10% приложена. Ще приготвим поръчката за вземане от ресторанта.
       </p>
@@ -419,6 +462,35 @@
   }
 
   .cart-fulfillment__body { margin-top: 0.65rem; }
+
+  /* ── Black Friday line (only while the campaign runs) ── */
+  .cart-fulfillment__bf {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0 0 0.8rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 6px;
+    background: #000;
+    color: #fff;
+    font-size: 0.74rem;
+    line-height: 1.35;
+  }
+
+  .cart-fulfillment__bf strong { color: #f98760; }
+
+  .cart-fulfillment__bf-tag {
+    flex-shrink: 0;
+    padding: 0.2rem 0.4rem;
+    border-radius: 2px;
+    background: #f98760;
+    color: #000;
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
 
   /* ── Chopsticks / cutlery count ────────────────────── */
   .cart-sticks {

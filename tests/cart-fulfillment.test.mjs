@@ -60,7 +60,7 @@ await import('../assets/cart-fulfillment.js');
 
 /* ── fixture (mirrors snippets/cart-fulfillment.liquid) ── */
 
-function renderFulfillment({ mode = MODE_DELIVERY, address = '', zip = '', phone = '', pills = [], blockedReason = '', pausedUntil = 0, box = null, deliveryCode = '' } = {}) {
+function renderFulfillment({ mode = MODE_DELIVERY, address = '', zip = '', phone = '', pills = [], blockedReason = '', pausedUntil = 0, box = null, deliveryCode = '', pickupCode = 'PICKUP10', stripCodes = '' } = {}) {
   const activeDelivery = mode !== MODE_PICKUP ? ' cart-fulfillment__option--active' : '';
   const activePickup = mode === MODE_PICKUP ? ' cart-fulfillment__option--active' : '';
   document.body.innerHTML = `
@@ -76,8 +76,9 @@ function renderFulfillment({ mode = MODE_DELIVERY, address = '', zip = '', phone
           data-delivery-paused-until="${pausedUntil}"
           ${box ? `data-box-variant="${box.variant}" data-box-required="${box.required}" data-box-in-cart="${box.inCart}"` : ''}
           data-maps-key="test-key"
-          data-discount-code="PICKUP10"
+          data-discount-code="${pickupCode}"
           ${deliveryCode ? `data-delivery-discount-code="${deliveryCode}"` : ''}
+          data-strip-discount-codes="${stripCodes}"
           data-storefront-token=""
         >
           <div class="cart-fulfillment__toggle" role="radiogroup">
@@ -812,6 +813,51 @@ test('codes: the other method\'s code never stays on the cart, whichever way it 
 test('codes: with no delivery code configured, delivery carts are left alone', async () => {
   renderFulfillment({ pills: ['WELCOME'] });
   cartEvent('cart:update');
+  await settle();
+  await flush();
+  assert.equal(fetchCalls.length, 0);
+});
+
+/* ── Black Friday: no pickup code, PICKUP10 stripped from carts ── */
+
+const BLACK_FRIDAY = { pickupCode: '', stripCodes: 'PICKUP10' };
+
+test('codes: Black Friday — choosing pickup applies no code and shows no error', async () => {
+  renderFulfillment({ ...BLACK_FRIDAY, pills: ['WELCOME'] });
+  fetchResponder = () => Promise.resolve(okCartResponse({ discount_codes: [{ code: 'WELCOME', applicable: true }] }));
+  click(button(MODE_PICKUP));
+  await flush();
+
+  const [update] = cartUpdates();
+  assert.equal(update.attributes['Получаване'], MODE_PICKUP);
+  assert.equal(update.discount, 'WELCOME', 'PICKUP10 is not added');
+  assert.equal(document.querySelector('[data-cf-error]').hidden, true, 'no "discount was not applied" message');
+});
+
+test('codes: Black Friday — a cart that still carries PICKUP10 loses it, other codes stay', async () => {
+  // Pickup cart from before the campaign started.
+  renderFulfillment({ ...BLACK_FRIDAY, mode: MODE_PICKUP, pills: ['WELCOME', 'PICKUP10'] });
+  cartEvent('cart:update');
+  await settle();
+  await flush();
+  assert.equal(cartUpdates().length, 1);
+  assert.equal(cartUpdates()[0].discount, 'WELCOME');
+
+  // Typed into the discount box on a delivery cart: taken off again.
+  fetchCalls = [];
+  renderFulfillment({ ...BLACK_FRIDAY, pills: ['pickup10'] });
+  cartEvent('discount:update');
+  await settle();
+  await flush();
+  assert.equal(cartUpdates()[0].discount, '');
+});
+
+test('codes: Black Friday — carts without PICKUP10 are left alone', async () => {
+  renderFulfillment({ ...BLACK_FRIDAY, mode: MODE_PICKUP, pills: ['WELCOME'] });
+  cartEvent('cart:update');
+  await settle();
+  renderFulfillment({ ...BLACK_FRIDAY });
+  cartEvent('cart:add');
   await settle();
   await flush();
   assert.equal(fetchCalls.length, 0);
